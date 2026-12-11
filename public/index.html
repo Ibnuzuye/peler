@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LZ Pedia — ShopeePay Gateway Console</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-badge">LZ</div>
+      <div>
+        <h1>ShopeePay Gateway</h1>
+        <p class="subtitle">Serverless Console • No-DB &amp; Open API</p>
+      </div>
+    </div>
+    <div class="status-pills" id="statusPills">
+      <span class="pill pill-muted" id="pillModule">Module: ...</span>
+      <span class="pill pill-muted" id="pillDevice">Device: ...</span>
+      <span class="pill pill-muted" id="pillConn">Session: ...</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs">
+      <button class="tab active" data-tab="tab-pay">Buat &amp; Cek QRIS</button>
+      <button class="tab" data-tab="tab-merchant">Koneksi Shopee</button>
+      <button class="tab" data-tab="tab-api">Dokumentasi API</button>
+    </nav>
+
+    <!-- TAB 1: BUAT & CEK QRIS -->
+    <section id="tab-pay" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Buat Tagihan QRIS Dinamis</h2>
+          <p class="hint">Otomatis menghitung kode unik dan mengubah QRIS statis menjadi nominal pas.</p>
+
+          <form id="formCreateInvoice" class="form-stack">
+            <label>
+              <span>Reference ID / Order ID</span>
+              <input type="text" id="refId" placeholder="INV-2026-001" required />
+            </label>
+
+            <label>
+              <span>Nominal Dasar (Rp)</span>
+              <input type="number" id="amount" min="100" step="1" placeholder="10000" required />
+            </label>
+
+            <label>
+              <span>Webhook Callback URL (Opsional)</span>
+              <input type="url" id="callbackUrl" placeholder="https://bot-kamu.com/webhook/shopee" />
+            </label>
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="useUnique" checked />
+              <span>Tambahkan kode unik otomatis (+1 s/d +500)</span>
+            </label>
+
+            <button type="submit" class="btn btn-primary">Generate QRIS Tagihan</button>
+          </form>
+        </div>
+
+        <div class="card qr-card">
+          <h2>Preview &amp; Status Pembayaran</h2>
+          <div id="invoiceEmpty" class="empty-box">
+            Belum ada tagihan dipilih. Buat tagihan baru di sebelah kiri untuk menampilkan QRIS.
+          </div>
+
+          <div id="invoiceBox" class="invoice-box hidden">
+            <div class="qr-wrapper">
+              <div id="qrcode"></div>
+            </div>
+            <div class="invoice-meta">
+              <div class="meta-row"><span>Ref ID</span><strong id="viewRef">-</strong></div>
+              <div class="meta-row"><span>Nominal Bayar</span><strong class="accent" id="viewPayAmount">Rp 0</strong></div>
+              <div class="meta-row"><span>Status</span><span id="viewStatus" class="badge badge-pending">PENDING</span></div>
+              <div class="meta-row"><span>Tx Shopee</span><strong id="viewTxId">-</strong></div>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" id="btnCheckNow" class="btn btn-secondary">Cek Mutasi Sekarang</button>
+              <button type="button" id="btnCopyQris" class="btn btn-ghost">Salin String QRIS</button>
+            </div>
+            <p class="tiny-note">Auto-polling berjalan tiap 10 detik saat halaman terbuka.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mt-20">
+        <div class="card-head">
+          <h2>Riwayat Tagihan Sesi Browser Ini</h2>
+          <button type="button" id="btnClearLocal" class="btn btn-ghost btn-sm">Bersihkan Riwayat</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ref ID</th>
+                <th>Nominal Bayar</th>
+                <th>Status</th>
+                <th>Tx ID</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="invoiceTableBody">
+              <tr><td colspan="5" class="center muted">Belum ada transaksi.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: KONEKSI SHOPEE -->
+    <section id="tab-merchant" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>1. Pengaturan QRIS Statis &amp; Sesi JSON</h2>
+          <p class="hint">Disimpan di LocalStorage browser kamu dan otomatis dikirim saat Vercel cold start.</p>
+          <div class="form-stack">
+            <label>
+              <span>String QRIS Statis Merchant</span>
+              <textarea id="staticQrisInput" rows="3" placeholder="000201010211..."></textarea>
+            </label>
+            <label>
+              <span>Session JSON Shopee (Opsional / Tempel dari DB Lama)</span>
+              <textarea id="sessionJsonInput" rows="5" placeholder='{"merchantId":"22160595","storeId":"23450983",...}'></textarea>
+            </label>
+            <div class="btn-row">
+              <button type="button" id="btnSaveConfig" class="btn btn-primary">Simpan &amp; Sinkronkan</button>
+              <button type="button" id="btnDebugShopee" class="btn btn-secondary">Test Debug &amp; Mutasi</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>2. Login OTP ShopeePay Merchant</h2>
+          <p class="hint">Gunakan jika belum memiliki Session JSON aktif.</p>
+          <div class="form-stack">
+            <label>
+              <span>Nomor HP Merchant (628...)</span>
+              <input type="text" id="phoneInput" placeholder="6283131164107" />
+            </label>
+            <button type="button" id="btnRequestOtp" class="btn btn-secondary">Kirim OTP</button>
+
+            <label>
+              <span>Challenge Token</span>
+              <input type="text" id="challengeInput" placeholder="Otomatis terisi setelah kirim OTP" />
+            </label>
+            <label>
+              <span>Kode OTP</span>
+              <input type="text" id="otpInput" placeholder="123456" />
+            </label>
+            <button type="button" id="btnVerifyOtp" class="btn btn-primary">Verifikasi OTP &amp; Simpan Sesi</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mt-20">
+        <h2>Log &amp; Respons Debug</h2>
+        <pre id="debugOutput" class="console-box">Siap. Klik "Test Debug &amp; Mutasi" untuk memeriksa status koneksi.</pre>
+      </div>
+    </section>
+
+    <!-- TAB 3: DOKUMENTASI API -->
+    <section id="tab-api" class="tab-panel">
+      <div class="card">
+        <h2>Integrasi API Tanpa Secret Key</h2>
+        <p class="hint">Gunakan endpoint berikut dari bot Telegram atau aplikasi web kamu.</p>
+        <pre class="console-box" id="apiDocsBox"></pre>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+</body>
+</html>
